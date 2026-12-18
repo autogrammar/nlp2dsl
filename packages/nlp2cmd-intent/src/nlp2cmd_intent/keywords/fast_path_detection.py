@@ -10,12 +10,15 @@ from nlp2cmd_intent.keywords.fast_path_terms import (
     BROWSER_COMPLEX,
     BROWSER_CONTEXT_SIGNALS,
     BROWSER_PHRASE_PATTERNS,
+    COMPOSE_SUBCOMMANDS,
+    COMPOSE_VERBS,
     DOCKER_CONTAINER_ACTIONS,
     DOCKER_TERMS,
     K8S_NOT_RESOURCES,
     K8S_TERMS,
     K8S_VERBS,
     LIMIT_KEYWORDS,
+    KUBECTL_SUBCOMMANDS,
     SHELL_TERMS,
     SQL_EXACT,
     SQL_NL,
@@ -40,6 +43,17 @@ ExplicitOverride = tuple[str, str, str, str]
 _IMAGE_FILE = re.compile(r"\.(?:png|jpe?g|gif|svg|webp|bmp|ico|iso|img)\b")
 _ARTICLE = re.compile(r"\b(?:the|this|that|my|an?)\s+(?=(?:files?|director(?:y|ies)|folders?|process(?:es)?)\b)")
 _REQUEST_START = r"(?:(?:please|proszę|prosze)\s+)?"
+
+_RESTART_ELSEWHERE = re.compile(
+    r"\b(?:docker|kontener|container|compose|kubernetes|k8s|pod(?:y|s|a)?\b|deployment|daemonset|statefulset)"
+)
+_COMPUTER = re.compile(
+    r"\s+(?:(?:the|my|this|mój|moj|ten|cały|caly)\s+)?(?:komputer|computer|s[iy]stem(?:u|em)?\b|serwer|server|maszyn|machine|laptop|host\b|pc\b)"
+)
+_EMPTY_TABLE = re.compile(
+    rf"{_REQUEST_START}(?:(?:wyczyść|wyczysc|opróżnij|oproznij|clear|empty)\s+(?:the\s+)?(?:tabel[ęe]|table)\b"
+    r"|(?:usuń|usun|skasuj)\s+wszystko\s+z\s+tabeli\b|delete\s+everything\s+from\s+(?:the\s+)?table\b)"
+)
 
 
 def has_term(text: str, term: str) -> bool:
@@ -94,6 +108,53 @@ def match_exact_commands(text_lower: str) -> Optional[FastPathHit]:
         return FastPathHit(domain=domain, intent=intent, confidence=0.95, matched_keyword=stripped)
     if re.fullmatch(r"cat(?:\s+[\w./~*-]+)", stripped) or re.match(r"cat\s+\S*[./]", stripped):
         return FastPathHit(domain="shell", intent="text_cat", confidence=0.95, matched_keyword="cat")
+    return None
+
+
+def _match_compose(text: str) -> Optional[FastPathHit]:
+    """The subcommand of Docker Compose, not "up" for every mention of it."""
+    tool = re.search(r"\b(?:docker[ -])?compose\b(?:\s+(?:-[fp]|--file|--project-name)[ =]\S+)*(?:\s+([a-z]+))?(.*)", text)
+    if not tool:
+        return None
+    subcommand, rest = tool.groups()
+    if subcommand not in COMPOSE_SUBCOMMANDS:
+        before = re.sub(rf"^{_REQUEST_START}", "", text[: tool.start()])
+        subcommand = next((name for verb, name in COMPOSE_VERBS if re.match(verb, before)), None)
+        if subcommand is None:
+            return None
+    intent = "restart" if subcommand == "restart" else f"compose_{subcommand}"
+    if intent == "compose_up" and "--build" in rest:
+        intent = "compose_up_build"
+    if intent == "compose_down" and re.search(r"\s(?:-v|--volumes)\b", rest):
+        intent = "compose_down_volumes"
+    return FastPathHit(domain="docker", intent=intent, confidence=0.95, matched_keyword=f"compose {subcommand}")
+
+
+def _match_kubectl(text: str) -> Optional[FastPathHit]:
+    """The subcommand of kubectl, not "get" for every command."""
+    command = re.match(rf"{_REQUEST_START}kubectl\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?", text)
+    if not command or command[1] in {"get", "logs"}:
+        return None
+    name, argument = command.groups()
+    intent = KUBECTL_SUBCOMMANDS.get(f"{name} {argument}") or KUBECTL_SUBCOMMANDS.get(name) or name
+    return FastPathHit(domain="kubernetes", intent=intent, confidence=0.95, matched_keyword=f"kubectl {name}")
+
+
+def _match_restart(text: str) -> Optional[FastPathHit]:
+    """Restart a service. Only an explicit request restarts the computer."""
+    verb = re.match(rf"{_REQUEST_START}(?:z?restartuj|restart|uruchom ponownie)\b(.*)", text)
+    if not verb or _RESTART_ELSEWHERE.search(text):
+        return None
+    if _COMPUTER.match(verb[1]):
+        return FastPathHit(domain="shell", intent="reboot", confidence=0.95, matched_keyword=verb[0])
+    if not re.search(r"\w", verb[1]):  # nothing says what to restart
+        return FastPathHit(domain="system_control", intent="restart", confidence=0.9, matched_keyword=verb[0])
+    return FastPathHit(domain="shell", intent="service_restart", confidence=0.9, matched_keyword=verb[0])
+
+
+def _match_empty_table(text: str) -> Optional[FastPathHit]:
+    if hit := _EMPTY_TABLE.match(text):
+        return FastPathHit(domain="sql", intent="truncate", confidence=0.95, matched_keyword=hit[0])
     return None
 
 
@@ -376,6 +437,9 @@ def fast_path_detect(
     domain_rules: bool = True,
 ) -> Optional[FastPathHit]:
     text_normalized = " ".join(text_lower.split())
+    for matcher in (_match_compose, _match_kubectl, _match_restart, _match_empty_table):
+        if hit := matcher(text_normalized):
+            return hit
     if hit := match_explicit_overrides(patterns.explicit_overrides, text_normalized):
         return hit
     if hit := match_exact_commands(text_lower):

@@ -1,0 +1,26 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-013",
+  "summary": "Read the subcommand before choosing a docker, kubectl or restart command (NLP-020)",
+  "workstream": "core",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-013/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "packages/nlp2cmd-intent/src/nlp2cmd_intent/keywords/fast_path_detection.py",
+    "packages/nlp2cmd-intent/src/nlp2cmd_intent/keywords/fast_path_terms.py",
+    "packages/nlp2cmd-intent/tests/test_subcommands.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}
