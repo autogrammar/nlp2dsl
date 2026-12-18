@@ -7,6 +7,8 @@ on:
       - "nlp-service/**"
       - "worker/**"
       - "nlp2dsl_sdk/**"
+      - "packages/**"
+      - "scripts/install-local-deps.sh"
       - "scripts/validate-*.py"
       - "tests/**"
       - "intract.yaml"
@@ -50,6 +52,13 @@ jobs:
           python -m pytest tests/test_contract_drift.py tests/test_golden_eval.py \
             tests/test_workflow_simulate.py tests/test_export_markpact.py \
             tests/test_capability_policy.py tests/test_contract_draft.py -q
+
+      - name: Package tests
+        run: |
+          for tests in packages/*/tests; do
+            echo "== ${tests%/tests}"
+            (cd "${tests%/tests}" && python -m pytest -q tests)
+          done
 
       - name: Contract draft validate (LLM-generated)
         run: python3 scripts/validate-contract-draft.py --strict
