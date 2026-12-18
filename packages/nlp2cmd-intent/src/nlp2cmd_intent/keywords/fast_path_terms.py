@@ -26,8 +26,8 @@ DOCKER_TERMS: tuple[tuple[str, str], ...] = (
     ("docker run", "run"),
     ("docker stop", "stop"),
     ("docker start", "start"),
+    ("docker rmi", "rmi"),
     ("docker rm", "remove"),
-    ("docker rmi", "remove_image"),
     ("docker pull", "pull"),
     ("docker push", "push"),
     ("docker build", "build"),
@@ -42,6 +42,8 @@ DOCKER_TERMS: tuple[tuple[str, str], ...] = (
 DOCKER_CONTAINER_ACTIONS: tuple[tuple[str, str], ...] = (
     ("uruchom kontener", "run"),
     ("run container", "run"),
+    ("restart container", "restart"),
+    ("restart kontener", "restart"),
     ("start container", "start"),
     ("uruchom container", "run"),
     ("run kontener", "run"),
@@ -68,6 +70,11 @@ DOCKER_CONTAINER_ACTIONS: tuple[tuple[str, str], ...] = (
     ("container logs", "logs"),
     ("pokaż logi container", "logs"),
     ("logi kontenera", "logs"),
+    ("usuń obraz", "rmi"),
+    ("usun obraz", "rmi"),
+    ("skasuj obraz", "rmi"),
+    ("remove image", "rmi"),
+    ("delete image", "rmi"),
     ("pobierz obraz", "pull"),
     ("pull image", "pull"),
     ("ściągnij obraz", "pull"),
@@ -145,6 +152,24 @@ K8S_TERMS: tuple[tuple[str, str], ...] = (
     ("helm ", "get"),
 )
 
+# Verbs at the start of a request. They replace "get", which K8S_TERMS gives for a
+# resource name alone. kubectl can only restart resources that manage pods.
+K8S_VERBS: tuple[tuple[str, str], ...] = (
+    (r"(?:usuń|usun|skasuj|kasuj|delete|remove)\b", "delete"),
+    (
+        r"(?:(?:z?restartuj|(?:rollout\s+)?restart)\b.*\b(?:deployment|daemonset|statefulset))",
+        "rollout_restart",
+    ),
+    (r"(?:edytuj|edit)\b", "edit"),
+    (r"(?:opisz|describe)\b", "describe"),
+    (r"(?:(?:show|get|pokaż|pokaz)\s+)?(?:the\s+)?(?:logs|logi)\b.*\bpod", "logs"),
+)
+
+# Words that suggest Kubernetes but do not name something a verb can act on.
+K8S_NOT_RESOURCES: frozenset[str] = frozenset(
+    {"klaster", "cluster", "service mesh", "helm ", "kubernetes", "k8s"}
+)
+
 SHELL_TERMS: dict[str, str] = {
     "configuration files": "find",
     "config files": "find",
@@ -189,6 +214,7 @@ SHELL_TERMS: dict[str, str] = {
     "przenieś ": "move",
     "usuń plik": "remove",
     "delete file": "remove",
+    "remove file": "remove",
     "usuń stary": "remove",
     "usun plik": "remove",
     "skasuj plik": "remove",
