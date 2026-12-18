@@ -14,9 +14,17 @@ WORKER = ROOT / "worker"
 BACKEND = ROOT / "backend"
 
 
+def _forget_app_package() -> None:
+    """Both nlp-service and backend have a package named `app`."""
+    for key in list(sys.modules):
+        if key == "app" or key.startswith("app."):
+            del sys.modules[key]
+
+
 def _nlp_catalog() -> dict:
     saved = sys.path[:]
     try:
+        _forget_app_package()
         if str(NLP_SERVICE) not in sys.path:
             sys.path.insert(0, str(NLP_SERVICE))
         from app.registry import ACTIONS_REGISTRY
@@ -48,10 +56,7 @@ def _backend_fallback_catalog() -> dict:
 
     saved = sys.path[:]
     try:
-        # Isolate backend imports from nlp-service `app` package.
-        for key in list(sys.modules):
-            if key == "app" or key.startswith("app."):
-                del sys.modules[key]
+        _forget_app_package()
         if str(BACKEND) not in sys.path:
             sys.path.insert(0, str(BACKEND))
         catalog_mod = importlib.import_module("app.action_catalog")
