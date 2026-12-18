@@ -1,0 +1,27 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-008",
+  "summary": "Match whole words and prefer the verb in intent detection (PLF-160)",
+  "workstream": "core",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-008/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "packages/nlp2cmd-intent/pyproject.toml",
+    "packages/nlp2cmd-intent/src/nlp2cmd_intent/keywords/fast_path_detection.py",
+    "packages/nlp2cmd-intent/src/nlp2cmd_intent/keywords/fast_path_terms.py",
+    "packages/nlp2cmd-intent/tests/test_fast_path_words.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

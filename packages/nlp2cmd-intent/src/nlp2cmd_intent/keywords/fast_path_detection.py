@@ -12,7 +12,9 @@ from nlp2cmd_intent.keywords.fast_path_terms import (
     BROWSER_PHRASE_PATTERNS,
     DOCKER_CONTAINER_ACTIONS,
     DOCKER_TERMS,
+    K8S_NOT_RESOURCES,
     K8S_TERMS,
+    K8S_VERBS,
     LIMIT_KEYWORDS,
     SHELL_TERMS,
     SQL_EXACT,
@@ -33,6 +35,25 @@ class FastPathHit:
 
 
 ExplicitOverride = tuple[str, str, str, str]
+
+
+_IMAGE_FILE = re.compile(r"\.(?:png|jpe?g|gif|svg|webp|bmp|ico|iso|img)\b")
+_ARTICLE = re.compile(r"\b(?:the|this|that|my|an?)\s+(?=(?:files?|director(?:y|ies)|folders?|process(?:es)?)\b)")
+_REQUEST_START = r"(?:(?:please|proszę|prosze)\s+)?"
+
+
+def has_term(text: str, term: str) -> bool:
+    """Find a term that starts where a word starts.
+
+    The ending may differ, so "delete file" also finds "delete files". But "move
+    file" is not found in "remove file".
+    """
+    start = text.find(term)
+    while start >= 0:
+        if start == 0 or not (term[0].isalnum() and (text[start - 1].isalnum() or text[start - 1] == "_")):
+            return True
+        start = text.find(term, start + 1)
+    return False
 
 
 def normalize_url(raw: str) -> str:
@@ -71,6 +92,8 @@ def match_exact_commands(text_lower: str) -> Optional[FastPathHit]:
     if stripped in _EXACT_COMMANDS:
         domain, intent = _EXACT_COMMANDS[stripped]
         return FastPathHit(domain=domain, intent=intent, confidence=0.95, matched_keyword=stripped)
+    if re.fullmatch(r"cat(?:\s+[\w./~*-]+)", stripped) or re.match(r"cat\s+\S*[./]", stripped):
+        return FastPathHit(domain="shell", intent="text_cat", confidence=0.95, matched_keyword="cat")
     return None
 
 
@@ -82,14 +105,14 @@ def _term_hit(
     confidence: float,
 ) -> Optional[FastPathHit]:
     for kw, intent in terms:
-        if kw in text_lower:
+        if has_term(text_lower, kw):
             return FastPathHit(domain=domain, intent=intent, confidence=confidence, matched_keyword=kw)
     return None
 
 
 def _match_sql_exact(text_lower: str) -> Optional[FastPathHit]:
     for kw, intent in SQL_EXACT.items():
-        if kw in text_lower:
+        if has_term(text_lower, kw):
             return FastPathHit(domain="sql", intent=intent, confidence=0.95, matched_keyword=kw)
     return None
 
@@ -97,7 +120,10 @@ def _match_sql_exact(text_lower: str) -> Optional[FastPathHit]:
 def _match_docker(text_lower: str) -> Optional[FastPathHit]:
     if hit := _term_hit(text_lower, DOCKER_TERMS, domain="docker", confidence=0.9):
         return hit
-    return _term_hit(text_lower, DOCKER_CONTAINER_ACTIONS, domain="docker", confidence=0.88)
+    hit = _term_hit(text_lower, DOCKER_CONTAINER_ACTIONS, domain="docker", confidence=0.88)
+    if hit and hit.intent == "rmi" and _IMAGE_FILE.search(text_lower):
+        return None  # a picture or a disk image, not a Docker image
+    return hit
 
 
 def _k8s_entities(text_lower: str, intent: str) -> dict[str, Any]:
@@ -111,10 +137,22 @@ def _k8s_entities(text_lower: str, intent: str) -> dict[str, Any]:
     return {}
 
 
+def _k8s_verb(text_lower: str, resource: str) -> Optional[str]:
+    """Intent of the verb at the start of a request about a Kubernetes resource."""
+    if resource in K8S_NOT_RESOURCES:
+        return None
+    for pattern, intent in K8S_VERBS:
+        if re.match(rf"\s*{_REQUEST_START}(?:kubectl\s+)?(?:{pattern})", text_lower):
+            return intent
+    return None
+
+
 def _match_k8s(text_lower: str) -> Optional[FastPathHit]:
     for kw, intent in K8S_TERMS:
-        if kw not in text_lower:
+        if not has_term(text_lower, kw):
             continue
+        if intent == "get":
+            intent = _k8s_verb(text_lower, kw) or intent
         entities = _k8s_entities(text_lower, intent)
         return FastPathHit(
             domain="kubernetes",
@@ -166,10 +204,13 @@ def _shell_intent_entities(text_lower: str, intent: str) -> dict[str, Any]:
 
 
 def _match_shell(text_lower: str) -> Optional[FastPathHit]:
-    has_browser_context = any(s in text_lower for s in BROWSER_CONTEXT_SIGNALS)
+    has_browser_context = any(has_term(text_lower, s) for s in BROWSER_CONTEXT_SIGNALS)
+    text_lower = _ARTICLE.sub("", text_lower)
     for kw, intent in SHELL_TERMS.items():
-        if kw not in text_lower:
+        if not has_term(text_lower, kw):
             continue
+        if kw == "skasuj" and _term_hit(text_lower, SQL_NL, domain="sql", confidence=0.85):
+            continue  # "skasuj tabelę" is about a table, not a file
         if has_browser_context and intent in ("copy", "move", "remove"):
             continue
         entities = _shell_intent_entities(text_lower, intent)
@@ -213,7 +254,7 @@ def _sql_nl_entities(text_lower: str, kw: str) -> dict[str, Any]:
 
 def _match_sql_nl(text_lower: str) -> Optional[FastPathHit]:
     for kw, intent in SQL_NL:
-        if kw not in text_lower:
+        if not has_term(text_lower, kw):
             continue
         entities = _sql_nl_entities(text_lower, kw)
         return FastPathHit(
@@ -255,7 +296,7 @@ def _match_browser_phrases(text_lower: str) -> Optional[FastPathHit]:
 
 def _match_browser_complex(text_lower: str) -> Optional[FastPathHit]:
     for kw, domain, intent in BROWSER_COMPLEX:
-        if kw not in text_lower:
+        if not has_term(text_lower, kw):
             continue
         url_match = re.search(r"\b(https?://[^\s'\"]+)", text_lower)
         entities = {"url": normalize_url(url_match.group(1))} if url_match else {}
@@ -295,13 +336,13 @@ def _match_url_navigate(text_lower: str) -> Optional[FastPathHit]:
 
 
 def _match_browser_keywords(text_lower: str, patterns: KeywordPatterns) -> Optional[FastPathHit]:
-    if any(kw in text_lower for kw in patterns.fast_path_browser_keywords):
+    if any(has_term(text_lower, kw) for kw in patterns.fast_path_browser_keywords):
         return FastPathHit(domain="browser", intent="web_action", confidence=0.8)
     return None
 
 
 def _match_search_keywords(text_lower: str, patterns: KeywordPatterns) -> Optional[FastPathHit]:
-    if any(kw in text_lower for kw in patterns.fast_path_search_keywords):
+    if any(has_term(text_lower, kw) for kw in patterns.fast_path_search_keywords):
         return FastPathHit(domain="shell", intent="search_web", confidence=0.8)
     return None
 
