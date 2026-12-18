@@ -39,7 +39,27 @@ DOCKER_TERMS: tuple[tuple[str, str], ...] = (
     ("docker ", "list"),
 )
 
+# Subcommands of Docker Compose. Each one gives the intent "compose_<subcommand>",
+# except "restart", which has the same intent as "docker restart".
+COMPOSE_SUBCOMMANDS: frozenset[str] = frozenset(
+    "build config create down events exec images kill logs pause ps pull push restart rm run "
+    "start stop top unpause up".split()
+)
+
+# The same in other words, for example "stop docker compose".
+COMPOSE_VERBS: tuple[tuple[str, str], ...] = (
+    (r"(?:z?restartuj|restart|uruchom ponownie)\b", "restart"),
+    (r"(?:zatrzymaj|wyłącz|wylacz|stop)\b", "stop"),
+    (r"(?:usuń|usun|skasuj|remove|delete)\b", "down"),
+    (r"(?:(?:pokaż|pokaz|show|get)\s+)?(?:the\s+)?(?:logi|logs)\b", "logs"),
+    (r"(?:zbuduj|buduj|build)\b", "build"),
+)
+
 DOCKER_CONTAINER_ACTIONS: tuple[tuple[str, str], ...] = (
+    ("kill container", "stop"),
+    ("kill kontener", "stop"),
+    ("zabij kontener", "stop"),
+    ("zabij container", "stop"),
     ("uruchom kontener", "run"),
     ("run container", "run"),
     ("restart container", "restart"),
@@ -151,6 +171,32 @@ K8S_TERMS: tuple[tuple[str, str], ...] = (
     ("service mesh", "get"),
     ("helm ", "get"),
 )
+
+# Subcommands of kubectl whose intent has another name. Any other subcommand is its
+# own intent: no command is better than "kubectl get" for "kubectl drain".
+KUBECTL_SUBCOMMANDS: dict[str, str] = {
+    "api-resources": "api_resources",
+    "cluster-info": "cluster_info",
+    "port-forward": "port_forward",
+    "config view": "config_view",
+    "config current-context": "config_current",
+    "create configmap": "configmap_create",
+    "create deployment": "create_deployment",
+    "create ingress": "create_ingress",
+    "create namespace": "namespace_create",
+    "create secret": "secret_create",
+    "create service": "create_service",
+    "rollout restart": "rollout_restart",
+    "rollout status": "rollout_status",
+    "rollout undo": "rollout_undo",
+    "rollout history": "rollout_history",
+    "rollout pause": "rollout_pause",
+    "rollout resume": "rollout_resume",
+    "top pod": "top_pods",
+    "top pods": "top_pods",
+    "top node": "top_nodes",
+    "top nodes": "top_nodes",
+}
 
 # Verbs at the start of a request. They replace "get", which K8S_TERMS gives for a
 # resource name alone. kubectl can only restart resources that manage pods.
