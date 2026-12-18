@@ -30,3 +30,6 @@ else
 fi
 
 PYTHON="$PY" "$ROOT/packages/install-dev.sh"
+
+# The contract drift check and the backend tests import the backend.
+"$PY" -m pip install -r "$ROOT/backend/requirements.txt"
