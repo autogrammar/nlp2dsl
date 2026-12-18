@@ -1,0 +1,26 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-012",
+  "summary": "Score a matched phrase by its length, not by the number of synonyms (NLP-019)",
+  "workstream": "core",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-012/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "packages/nlp2cmd-intent/pyproject.toml",
+    "packages/nlp2cmd-intent/src/nlp2cmd_intent/keywords/keyword_detector.py",
+    "packages/nlp2cmd-intent/tests/test_phrase_confidence.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

@@ -245,6 +245,9 @@ def _super_fast_browser_override(text_lower: str) -> Optional[DetectionResult]:
         return None
 
 
+_POLITE_WORDS = frozenset({"please", "proszę", "prosze"})
+
+
 class KeywordIntentDetector:
     """
     Rule-based intent detection using keyword matching.
@@ -547,6 +550,24 @@ class KeywordIntentDetector:
                     best = DetectionResult(domain=domain, intent=intent, confidence=confidence)
         return best
 
+    def _whole_phrase_match(self, text_lower: str) -> Optional[DetectionResult]:
+        """The intent that has the whole text as one of its phrases.
+
+        The number of other phrases of the intent does not matter here. A single
+        word such as "cpu" or "users" is too general to decide alone.
+        """
+        words = [w for w in re.findall(r"[^\s,!?]+", text_lower) if w not in _POLITE_WORDS]
+        if len(words) < 2:
+            return None
+        phrase = " ".join(words)
+        for domain, intents in self.patterns.patterns.items():
+            for intent, phrases in intents.items():
+                if phrase in phrases:
+                    return DetectionResult(
+                        domain=domain, intent=intent, confidence=0.9, matched_keyword=phrase
+                    )
+        return None
+
     def _apply_domain_booster(self, match: DetectionResult, text_lower: str) -> DetectionResult:
         if not match.domain:
             return match
@@ -579,6 +600,8 @@ class KeywordIntentDetector:
 
     def _keyword_detection(self, text: str, text_lower: str) -> DetectionResult:
         """Traditional keyword-based detection."""
+        if whole := self._whole_phrase_match(text_lower):
+            return whole
         best_match = self._best_keyword_match(text_lower, priority_only=True)
         if best_match.confidence < self.confidence_threshold:
             fallback = self._best_keyword_match(text_lower, priority_only=False)
