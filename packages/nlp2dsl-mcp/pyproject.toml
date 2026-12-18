@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 dependencies = [
     "nlp2dsl",
     "mcp2nlp2dsl>=0.1.0",
-    "mcp>=1.0",
+    "mcp>=1.0,<2",
 ]
 
 [project.scripts]
