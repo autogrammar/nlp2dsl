@@ -42,17 +42,20 @@ DOCKER_TERMS: tuple[tuple[str, str], ...] = (
 # Subcommands of Docker Compose. Each one gives the intent "compose_<subcommand>",
 # except "restart", which has the same intent as "docker restart".
 COMPOSE_SUBCOMMANDS: frozenset[str] = frozenset(
-    "build config create down events exec images kill logs pause ps pull push restart rm run "
-    "start stop top unpause up".split()
+    "attach build commit config convert cp create down events exec export images kill logs ls pause "
+    "port ps publish pull push restart rm run scale start stats stop top unpause up version volumes "
+    "wait watch".split()
 )
 
-# The same in other words, for example "stop docker compose".
+# The same in other words before or after the name, for example "zatrzymaj docker compose"
+# and "docker compose zatrzymaj".
 COMPOSE_VERBS: tuple[tuple[str, str], ...] = (
     (r"(?:z?restartuj|restart|uruchom ponownie)\b", "restart"),
     (r"(?:zatrzymaj|wyłącz|wylacz|stop)\b", "stop"),
     (r"(?:usuń|usun|skasuj|remove|delete)\b", "down"),
     (r"(?:(?:pokaż|pokaz|show|get)\s+)?(?:the\s+)?(?:logi|logs)\b", "logs"),
     (r"(?:zbuduj|buduj|build)\b", "build"),
+    (r"(?:pokaż|pokaz|wyświetl|wyswietl|show|list|lista|status)\b", "ps"),
 )
 
 DOCKER_CONTAINER_ACTIONS: tuple[tuple[str, str], ...] = (
@@ -170,6 +173,14 @@ K8S_TERMS: tuple[tuple[str, str], ...] = (
     ("secret", "get"),
     ("service mesh", "get"),
     ("helm ", "get"),
+)
+
+# Other words after "kubectl" are not subcommands, for example "kubectl pokaż pody".
+KUBECTL_COMMANDS: frozenset[str] = frozenset(
+    "annotate api-resources api-versions apply attach auth autoscale certificate cluster-info "
+    "completion config cordon cp create debug delete describe diff drain edit events exec explain "
+    "expose get kustomize label logs options patch plugin port-forward proxy replace rollout run "
+    "scale set taint top uncordon version wait".split()
 )
 
 # Subcommands of kubectl whose intent has another name. Any other subcommand is its
