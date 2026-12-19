@@ -17,8 +17,9 @@ from nlp2cmd_intent.keywords.fast_path_terms import (
     K8S_NOT_RESOURCES,
     K8S_TERMS,
     K8S_VERBS,
-    LIMIT_KEYWORDS,
+    KUBECTL_COMMANDS,
     KUBECTL_SUBCOMMANDS,
+    LIMIT_KEYWORDS,
     SHELL_TERMS,
     SQL_EXACT,
     SQL_NL,
@@ -113,13 +114,16 @@ def match_exact_commands(text_lower: str) -> Optional[FastPathHit]:
 
 def _match_compose(text: str) -> Optional[FastPathHit]:
     """The subcommand of Docker Compose, not "up" for every mention of it."""
-    tool = re.search(r"\b(?:docker[ -])?compose\b(?:\s+(?:-[fp]|--file|--project-name)[ =]\S+)*(?:\s+([a-z]+))?(.*)", text)
+    tool = re.search(r"\b(?:docker[ -])?compose\b(?:\s+(?:-[fp]|--file|--project-name)[ =]\S+)*(?:\s+(\w+))?(.*)", text)
     if not tool:
         return None
     subcommand, rest = tool.groups()
     if subcommand not in COMPOSE_SUBCOMMANDS:
         before = re.sub(rf"^{_REQUEST_START}", "", text[: tool.start()])
-        subcommand = next((name for verb, name in COMPOSE_VERBS if re.match(verb, before)), None)
+        places = (before, f"{subcommand or ''}{rest}")
+        subcommand = next(
+            (name for place in places for verb, name in COMPOSE_VERBS if re.match(verb, place)), None
+        )
         if subcommand is None:
             return None
     intent = "restart" if subcommand == "restart" else f"compose_{subcommand}"
@@ -132,10 +136,16 @@ def _match_compose(text: str) -> Optional[FastPathHit]:
 
 def _match_kubectl(text: str) -> Optional[FastPathHit]:
     """The subcommand of kubectl, not "get" for every command."""
-    command = re.match(rf"{_REQUEST_START}kubectl\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?", text)
-    if not command or command[1] in {"get", "logs"}:
+    command = re.match(
+        rf"{_REQUEST_START}kubectl\s+(?:(?:-n|--namespace|--context|--kubeconfig)[ =]\S+\s+)*"
+        r"((\w[\w-]*)(?:\s+([a-z][a-z-]*))?.*)",
+        text,
+    )
+    if not command or command[2] in {"get", "logs"}:
         return None
-    name, argument = command.groups()
+    request, name, argument = command.groups()
+    if name not in KUBECTL_COMMANDS:
+        return _match_k8s(request)  # the user's own words, for example "pokaż pody"
     intent = KUBECTL_SUBCOMMANDS.get(f"{name} {argument}") or KUBECTL_SUBCOMMANDS.get(name) or name
     return FastPathHit(domain="kubernetes", intent=intent, confidence=0.95, matched_keyword=f"kubectl {name}")
 
